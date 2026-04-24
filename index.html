@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>DocMind — Document Analyzer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d0d0f;
+      --surface: #16161a;
+      --surface2: #1e1e24;
+      --border: #2a2a35;
+      --accent: #7c6af7;
+      --accent2: #e879f9;
+      --text: #e8e8f0;
+      --muted: #6b6b80;
+      --success: #34d399;
+      --error: #f87171;
+      --radius: 12px;
+    }
+
+    body {
+      font-family: 'DM Mono', monospace;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 0;
+    }
+
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    header {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 40px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.35rem;
+      letter-spacing: -0.02em;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .badge {
+      font-size: 0.65rem;
+      font-weight: 500;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 20px;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 40px 24px 80px;
+    }
+
+    .api-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      margin-bottom: 28px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .api-section label {
+      font-size: 0.7rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .api-section input {
+      flex: 1;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 14px;
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.8rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .api-section input:focus { border-color: var(--accent); }
+    .api-section input::placeholder { color: var(--muted); }
+
+    .key-toggle {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 1rem;
+      padding: 0 4px;
+      transition: color 0.2s;
+    }
+    .key-toggle:hover { color: var(--text); }
+
+    .upload-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 48px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      margin-bottom: 28px;
+      position: relative;
+    }
+
+    .upload-zone:hover,
+    .upload-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(124, 106, 247, 0.05);
+    }
+
+    .upload-zone input[type="file"] {
+      position: absolute; inset: 0;
+      opacity: 0; cursor: pointer;
+      width: 100%; height: 100%;
+    }
+
+    .upload-icon {
+      font-size: 2.4rem;
+      margin-bottom: 14px;
+      display: block;
+    }
+
+    .upload-zone h2 {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 1.1rem;
+      margin-bottom: 8px;
+    }
+
+    .upload-zone p {
+      font-size: 0.75rem;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .file-types {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: center;
+      margin-top: 16px;
+    }
+
+    .ft-chip {
+      font-size: 0.62rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 3px 8px;
+    }
+
+    #file-pill {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 16px;
+      margin-bottom: 20px;
+      font-size: 0.8rem;
+    }
+
+    #file-pill .pill-icon { font-size: 1.1rem; }
+    #file-pill .pill-name { flex: 1; color: var(--text); }
+    #file-pill .pill-remove {
+      background: none; border: none;
+      color: var(--muted); cursor: pointer; font-size: 1rem;
+      transition: color 0.2s;
+    }
+    #file-pill .pill-remove:hover { color: var(--error); }
+
+    #analyze-btn {
+      width: 100%;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border: none;
+      border-radius: var(--radius);
+      color: #fff;
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 0.95rem;
+      letter-spacing: 0.04em;
+      padding: 14px;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.15s;
+      margin-bottom: 32px;
+    }
+
+    #analyze-btn:hover:not(:disabled) { opacity: 0.9; transform: translateY(-1px); }
+    #analyze-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+    #status {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 24px;
+    }
+
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #results { display: none; }
+
+    .result-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 20px;
+      overflow: hidden;
+      animation: slideUp 0.35s ease;
+    }
+
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .card-title {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 0.85rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .card-meta {
+      font-size: 0.68rem;
+      color: var(--muted);
+    }
+
+    .card-body {
+      padding: 20px;
+      font-size: 0.82rem;
+      line-height: 1.75;
+      color: #ccccd8;
+      white-space: pre-line;
+    }
+
+    .stats-row {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .stat-box {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      text-align: center;
+    }
+
+    .stat-val {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.5rem;
+      font-weight: 800;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .stat-lbl {
+      font-size: 0.65rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .qa-input-row {
+      display: flex;
+      gap: 10px;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .qa-input-row input {
+      flex: 1;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.8rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .qa-input-row input:focus { border-color: var(--accent); }
+    .qa-input-row input::placeholder { color: var(--muted); }
+
+    .ask-btn {
+      background: var(--accent);
+      border: none;
+      border-radius: 8px;
+      color: #fff;
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 0.78rem;
+      padding: 10px 18px;
+      cursor: pointer;
+      transition: opacity 0.2s;
+      white-space: nowrap;
+    }
+
+    .ask-btn:hover:not(:disabled) { opacity: 0.85; }
+    .ask-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .qa-thread {
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      max-height: 380px;
+      overflow-y: auto;
+    }
+
+    .qa-thread:empty::after {
+      content: 'Ask anything about your document…';
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+
+    .qa-msg {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      animation: slideUp 0.25s ease;
+    }
+
+    .qa-msg .role {
+      font-size: 0.63rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .qa-msg.user .role { color: var(--accent2); }
+    .qa-msg.ai   .role { color: var(--accent); }
+
+    .qa-msg .bubble {
+      background: var(--surface2);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.8rem;
+      line-height: 1.65;
+      color: #ccccd8;
+      white-space: pre-line;
+    }
+
+    .qa-msg.user .bubble {
+      background: rgba(124, 106, 247, 0.12);
+      border: 1px solid rgba(124, 106, 247, 0.25);
+    }
+
+    #toast {
+      display: none;
+      position: fixed;
+      bottom: 28px; left: 50%;
+      transform: translateX(-50%);
+      background: #2a1a1a;
+      border: 1px solid var(--error);
+      color: var(--error);
+      font-size: 0.78rem;
+      padding: 12px 20px;
+      border-radius: 8px;
+      z-index: 999;
+      max-width: 480px;
+      text-align: center;
+      animation: slideUp 0.25s ease;
+    }
+
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 10px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <span class="logo">DocMind</span>
+  <span class="badge">Powered by Groq + Llama 3.1</span>
+</header>
+
+<div class="container">
+
+  <div class="api-section">
+    <label>Groq Token</label>
+    <input type="password" id="api-key" placeholder="gsk_xxxxxxxxxxxxxxxxxxxxxxxx" autocomplete="off"/>
+    <button class="key-toggle" id="key-toggle" title="Show/hide">👁</button>
+  </div>
+
+  <div class="upload-zone" id="drop-zone">
+    <input type="file" id="file-input" accept=".pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.txt,.csv,.md,.rtf,.odt"/>
+    <span class="upload-icon">📄</span>
+    <h2>Drop your document here</h2>
+    <p>or click to browse files</p>
+    <div class="file-types">
+      <span class="ft-chip">PDF</span>
+      <span class="ft-chip">DOCX</span>
+      <span class="ft-chip">PPTX</span>
+      <span class="ft-chip">XLSX</span>
+      <span class="ft-chip">TXT</span>
+      <span class="ft-chip">CSV</span>
+      <span class="ft-chip">MD</span>
+      <span class="ft-chip">RTF</span>
+    </div>
+  </div>
+
+  <div id="file-pill">
+    <span class="pill-icon">📎</span>
+    <span class="pill-name" id="pill-name">—</span>
+    <button class="pill-remove" id="pill-remove">✕</button>
+  </div>
+
+  <button id="analyze-btn" disabled>Analyze Document</button>
+
+  <div id="status">
+    <div class="spinner"></div>
+    <span id="status-text">Uploading & analyzing…</span>
+  </div>
+
+  <div id="results">
+
+    <div class="stats-row">
+      <div class="stat-box">
+        <div class="stat-val" id="stat-words">—</div>
+        <div class="stat-lbl">Words</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="stat-chars">—</div>
+        <div class="stat-lbl">Characters</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="stat-file">—</div>
+        <div class="stat-lbl">Format</div>
+      </div>
+    </div>
+
+    <div class="result-card">
+      <div class="card-header">
+        <span class="card-title">✦ Summary</span>
+        <span class="card-meta" id="summary-meta"></span>
+      </div>
+      <div class="card-body" id="summary-text"></div>
+    </div>
+
+    <div class="result-card">
+      <div class="card-header">
+        <span class="card-title">⟡ Ask the Document</span>
+        <span class="card-meta">Q&amp;A</span>
+      </div>
+      <div class="qa-input-row">
+        <input type="text" id="question-input" placeholder="What is the main topic of this document?" />
+        <button class="ask-btn" id="ask-btn">Ask</button>
+      </div>
+      <div class="qa-thread" id="qa-thread"></div>
+    </div>
+
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+  const apiKeyInput  = document.getElementById('api-key');
+  const keyToggle    = document.getElementById('key-toggle');
+  const dropZone     = document.getElementById('drop-zone');
+  const fileInput    = document.getElementById('file-input');
+  const filePill     = document.getElementById('file-pill');
+  const pillName     = document.getElementById('pill-name');
+  const pillRemove   = document.getElementById('pill-remove');
+  const analyzeBtn   = document.getElementById('analyze-btn');
+  const statusEl     = document.getElementById('status');
+  const statusText   = document.getElementById('status-text');
+  const resultsEl    = document.getElementById('results');
+  const summaryText  = document.getElementById('summary-text');
+  const summaryMeta  = document.getElementById('summary-meta');
+  const statWords    = document.getElementById('stat-words');
+  const statChars    = document.getElementById('stat-chars');
+  const statFile     = document.getElementById('stat-file');
+  const questionInput= document.getElementById('question-input');
+  const askBtn       = document.getElementById('ask-btn');
+  const qaThread     = document.getElementById('qa-thread');
+  const toast        = document.getElementById('toast');
+
+  let currentFile = null;
+  let docContext  = null;
+
+  keyToggle.addEventListener('click', () => {
+    apiKeyInput.type = apiKeyInput.type === 'password' ? 'text' : 'password';
+  });
+
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    const f = e.dataTransfer.files[0];
+    if (f) setFile(f);
+  });
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) setFile(fileInput.files[0]);
+  });
+
+  function setFile(f) {
+    currentFile = f;
+    pillName.textContent = f.name;
+    filePill.style.display = 'flex';
+    analyzeBtn.disabled = false;
+    resultsEl.style.display = 'none';
+    docContext = null;
+    qaThread.innerHTML = '';
+  }
+
+  pillRemove.addEventListener('click', () => {
+    currentFile = null;
+    fileInput.value = '';
+    filePill.style.display = 'none';
+    analyzeBtn.disabled = true;
+    resultsEl.style.display = 'none';
+    docContext = null;
+  });
+
+  analyzeBtn.addEventListener('click', async () => {
+    const apiKey = apiKeyInput.value.trim();
+    if (!apiKey) { showToast('Please enter your Groq API key.'); return; }
+    if (!currentFile) { showToast('Please select a document first.'); return; }
+
+    setLoading(true, 'Uploading & extracting text…');
+
+    const formData = new FormData();
+    formData.append('file', currentFile);
+    formData.append('api_key', apiKey);
+
+    try {
+      setLoading(true, 'Generating summary with AI…');
+      const res  = await fetch('/upload', { method: 'POST', body: formData });
+      const data = await res.json();
+
+      if (!res.ok || data.error) { showToast(data.error || 'Something went wrong.'); return; }
+
+      docContext = data.doc_text;
+
+      statWords.textContent = fmtNum(data.word_count);
+      statChars.textContent = fmtNum(data.char_count);
+      statFile.textContent  = currentFile.name.split('.').pop().toUpperCase();
+      summaryText.textContent = data.summary;
+      summaryMeta.textContent = currentFile.name;
+      resultsEl.style.display = 'block';
+      qaThread.innerHTML = '';
+
+    } catch(e) {
+      showToast('Network error: ' + e.message);
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  askBtn.addEventListener('click', askQuestion);
+  questionInput.addEventListener('keydown', e => { if (e.key === 'Enter') askQuestion(); });
+
+  async function askQuestion() {
+    const q = questionInput.value.trim();
+    if (!q) return;
+    if (!docContext) { showToast('Please analyze a document first.'); return; }
+
+    const apiKey = apiKeyInput.value.trim();
+    if (!apiKey) { showToast('API key missing.'); return; }
+
+    addMsg('user', q);
+    questionInput.value = '';
+    askBtn.disabled = true;
+
+    const thinkingId = addMsg('ai', '…thinking…');
+
+    try {
+      const res  = await fetch('/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: q, doc_text: docContext, api_key: apiKey })
+      });
+      const data = await res.json();
+      updateMsg(thinkingId, data.error ? `⚠ ${data.error}` : data.answer);
+
+    } catch(e) {
+      updateMsg(thinkingId, '⚠ Network error: ' + e.message);
+    } finally {
+      askBtn.disabled = false;
+    }
+  }
+
+  let msgId = 0;
+  function addMsg(role, text) {
+    const id = ++msgId;
+    const div = document.createElement('div');
+    div.className = `qa-msg ${role}`;
+    div.dataset.id = id;
+    div.innerHTML = `<span class="role">${role === 'user' ? 'You' : 'DocMind'}</span>
+                     <div class="bubble">${escHtml(text)}</div>`;
+    qaThread.appendChild(div);
+    qaThread.scrollTop = qaThread.scrollHeight;
+    return id;
+  }
+
+  function updateMsg(id, text) {
+    const el = qaThread.querySelector(`[data-id="${id}"] .bubble`);
+    if (el) el.textContent = text;
+    qaThread.scrollTop = qaThread.scrollHeight;
+  }
+
+  function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function fmtNum(n) {
+    if (n >= 1000) return (n/1000).toFixed(1) + 'k';
+    return n.toString();
+  }
+
+  function setLoading(on, msg='') {
+    statusEl.style.display = on ? 'flex' : 'none';
+    statusText.textContent = msg;
+    analyzeBtn.disabled = on;
+  }
+
+  let toastTimer;
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.style.display = 'block';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.style.display = 'none'; }, 4500);
+  }
+</script>
+
+</body>
+</html>
